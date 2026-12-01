@@ -143,7 +143,7 @@ Production builds now require an explicit `VITE_API_BASE_URL`.
 
 ## Verification and current limitations
 
-See the [Phase 1 audit](docs/PHASE_1_AUDIT.md) for current findings, implemented repairs and remaining blockers. [Prior audit](AUDIT_REPORT.md) · [Security](docs/SECURITY.md) · [Testing](docs/TESTING.md)
+The [prior audit](AUDIT_REPORT.md) and [production verification](PRODUCTION_VERIFICATION.md) document the earlier investigation. The commands below verify the current source.
 
 - `GET /api/live` reports process liveness and `GET /api/health` reports database readiness. Platform queries can run during a database outage on a running instance.
 - Sessions use the existing MongoDB connection when available. Production requires
@@ -195,10 +195,9 @@ cd backend
 node test/platform-smoke.cjs
 ```
 
-This command reports actual upstream results, including failures and partial data;
-it does not replace upstream services with fixtures. It exits nonzero when any
-provider fails, including the legacy CodeChef provider currently returning HTTP
-402. See the audit report for the actual results.
+This command queries the supported providers and checks that CodeChef returns its
+explicit unavailable response. A supported provider failure or an unexpected
+CodeChef response makes the command exit with a nonzero status.
 
 For an opt-in browser check of actual GitHub, LeetCode, and Codeforces statistics,
 charts, heatmaps, badges, and print output:
