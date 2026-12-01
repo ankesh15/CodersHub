@@ -4,7 +4,7 @@ const userSchema = new mongoose.Schema({
   name: { type: String, required: true },
   email: { type: String, required: true, unique: true },
   profile: { type: String, required: true, unique: true },
-  password: { type: String },
+  password: { type: String, select: false },
   leetcode: { type: String },
   codeforces: { type: String },
   github: { type: String },
@@ -14,4 +14,6 @@ const userSchema = new mongoose.Schema({
   createdAt: { type: Date, default: Date.now }
 });
 
-module.exports = mongoose.model('User', userSchema); 
+userSchema.index({ createdAt: -1, _id: -1 });
+
+module.exports = mongoose.model('User', userSchema);

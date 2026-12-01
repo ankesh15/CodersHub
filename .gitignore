@@ -22,10 +22,13 @@ out/
 .env.*
 .env*.local
 .env.backup
+.envrc.local
+/.aws/
 *.pem
 *.key
 *.cert
 *.pfx
+*.p12
 
 # Whitelist environment template / example files
 !.env.example
@@ -39,10 +42,11 @@ coverage/
 *.lcov
 .nyc_output/
 test-results/
-test-results-live/
+test-results-*/
 playwright-report/
 blob-report/
-playwright/.cache/
+**/playwright/.cache/
+**/playwright/.auth/
 
 # ==============================================================================
 # Caches & Tooling Artifacts
@@ -51,6 +55,7 @@ playwright/.cache/
 .parcel-cache/
 .vite/
 .vite-temp/
+vite.config.*.timestamp-*.mjs
 .eslintcache
 .prettiercache
 .stylelintcache
@@ -67,6 +72,9 @@ yarn-error.log*
 pnpm-debug.log*
 lerna-debug.log*
 report.[0-9]*.[0-9]*.[0-9]*.[0-9]*.json
+*.cpuprofile
+*.heapprofile
+*.heapsnapshot
 pids/
 *.pid
 *.seed
@@ -113,11 +121,16 @@ $RECYCLE.BIN/
 # Database & Local Storage
 # ==============================================================================
 mongodb-data/
-data/db/
+mongodb-binaries/
+**/data/db/
 *.mongodb
 *.sqlite
+*.sqlite-*
 *.sqlite3
+*.sqlite3-*
 *.db-journal
+*.db-shm
+*.db-wal
 dump.rdb
 
 # ==============================================================================
@@ -129,3 +142,12 @@ temp/
 *.bak
 *.tgz
 *.tar.gz
+
+# Phase 1 working documents
+/AUDIT_REPORT.md
+/DEPLOYMENT.md
+/MODERNIZATION_PLAN.md
+/PRODUCTION_VERIFICATION.md
+/docs/PHASE_1_AUDIT.md
+/docs/SECURITY.md
+/docs/TESTING.md

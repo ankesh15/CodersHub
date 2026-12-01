@@ -28,7 +28,7 @@ const Form = ({ setUser }) => {
     if (!formData.name.trim()) return "Name is required";
     if (!formData.email.trim()) return "Email is required";
     if (!formData.profile.trim()) return "Profile handle is required";
-    if (!formData.password || formData.password.length < 6) return "Password must be at least 6 characters";
+    if ([...formData.password].length < 12 || new TextEncoder().encode(formData.password).length > 72) return "Use at least 12 characters and at most 72 UTF-8 bytes for your password.";
     if (/\s/.test(formData.profile)) return "Profile handle should not contain spaces";
     if (/\s/.test(formData.leetcode)) return "LeetCode username should not contain spaces";
     if (/\s/.test(formData.codeforces)) return "CodeForces username should not contain spaces";
@@ -107,32 +107,36 @@ const Form = ({ setUser }) => {
         <form onSubmit={handleSubmit} className="space-y-6">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             <div className="space-y-1">
-              <label className="text-xs font-semibold text-gray-700 dark:text-gray-300 uppercase tracking-wider">Full Name *</label>
+              <label htmlFor="register-name" className="text-xs font-semibold text-gray-700 dark:text-gray-300 uppercase tracking-wider">Full Name *</label>
               <div className="relative flex items-center">
                 <span className="absolute left-3.5 text-gray-400 pointer-events-none"><User size={16} /></span>
                 <input
+                  id="register-name"
+                  autoComplete="name"
                   type="text"
                   name="name"
                   value={formData.name}
                   onChange={handleChange}
                   placeholder="John Doe"
-                  className="w-full bg-gray-50 dark:bg-[#1a1c23] border border-gray-200 dark:border-gray-800 rounded-xl pl-10 pr-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-yellow-500 text-gray-900 dark:text-white"
+                  className="w-full bg-gray-50 dark:bg-[#1a1c23] border border-gray-200 dark:border-gray-800 rounded-xl pl-10 pr-4 py-3 text-sm focus:outline-hidden focus:ring-2 focus:ring-yellow-500 text-gray-900 dark:text-white"
                   required
                 />
               </div>
             </div>
 
             <div className="space-y-1">
-              <label className="text-xs font-semibold text-gray-700 dark:text-gray-300 uppercase tracking-wider">Email Address *</label>
+              <label htmlFor="register-email" className="text-xs font-semibold text-gray-700 dark:text-gray-300 uppercase tracking-wider">Email Address *</label>
               <div className="relative flex items-center">
                 <span className="absolute left-3.5 text-gray-400 pointer-events-none"><Mail size={16} /></span>
                 <input
+                  id="register-email"
+                  autoComplete="email"
                   type="email"
                   name="email"
                   value={formData.email}
                   onChange={handleChange}
                   placeholder="john@example.com"
-                  className="w-full bg-gray-50 dark:bg-[#1a1c23] border border-gray-200 dark:border-gray-800 rounded-xl pl-10 pr-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-yellow-500 text-gray-900 dark:text-white"
+                  className="w-full bg-gray-50 dark:bg-[#1a1c23] border border-gray-200 dark:border-gray-800 rounded-xl pl-10 pr-4 py-3 text-sm focus:outline-hidden focus:ring-2 focus:ring-yellow-500 text-gray-900 dark:text-white"
                   required
                 />
               </div>
@@ -141,39 +145,43 @@ const Form = ({ setUser }) => {
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             <div className="space-y-1">
-              <label className="text-xs font-semibold text-gray-700 dark:text-gray-300 uppercase tracking-wider">Profile Handle *</label>
+              <label htmlFor="register-profile" className="text-xs font-semibold text-gray-700 dark:text-gray-300 uppercase tracking-wider">Profile Handle *</label>
               <div className="relative flex items-center">
                 <span className="absolute left-3.5 text-gray-400 pointer-events-none font-bold text-sm">@</span>
                 <input
+                  id="register-profile"
+                  autoComplete="username"
                   type="text"
                   name="profile"
                   value={formData.profile}
                   onChange={handleChange}
                   placeholder="johndoe"
-                  className="w-full bg-gray-50 dark:bg-[#1a1c23] border border-gray-200 dark:border-gray-800 rounded-xl pl-10 pr-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-yellow-500 text-gray-900 dark:text-white"
+                  className="w-full bg-gray-50 dark:bg-[#1a1c23] border border-gray-200 dark:border-gray-800 rounded-xl pl-10 pr-4 py-3 text-sm focus:outline-hidden focus:ring-2 focus:ring-yellow-500 text-gray-900 dark:text-white"
                   required
                 />
               </div>
             </div>
 
             <div className="space-y-1">
-              <label className="text-xs font-semibold text-gray-700 dark:text-gray-300 uppercase tracking-wider">Password *</label>
+              <label htmlFor="register-password" className="text-xs font-semibold text-gray-700 dark:text-gray-300 uppercase tracking-wider">Password *</label>
               <div className="relative flex items-center">
                 <span className="absolute left-3.5 text-gray-400 pointer-events-none"><Lock size={16} /></span>
                 <input
+                  id="register-password"
+                  autoComplete="new-password"
                   type={showPassword ? "text" : "password"}
                   name="password"
                   value={formData.password}
                   onChange={handleChange}
                   placeholder="••••••••"
-                  className="w-full bg-gray-50 dark:bg-[#1a1c23] border border-gray-200 dark:border-gray-800 rounded-xl pl-10 pr-12 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-yellow-500 text-gray-900 dark:text-white"
+                  className="w-full bg-gray-50 dark:bg-[#1a1c23] border border-gray-200 dark:border-gray-800 rounded-xl pl-10 pr-12 py-3 text-sm focus:outline-hidden focus:ring-2 focus:ring-yellow-500 text-gray-900 dark:text-white"
                   required
                 />
                 <button
                   type="button"
                   aria-label={showPassword ? "Hide password" : "Show password"}
                   onClick={() => setShowPassword(!showPassword)}
-                  className="absolute right-3.5 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 focus:outline-none"
+                  className="absolute right-3.5 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 focus:outline-hidden"
                 >
                   {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
                 </button>
@@ -185,36 +193,42 @@ const Form = ({ setUser }) => {
             <h3 className="text-sm font-semibold text-gray-900 dark:text-white">Platform Usernames</h3>
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               <div>
-                <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">GitHub</label>
+                <label htmlFor="register-github" className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">GitHub</label>
                 <input
+                  id="register-github"
+                  autoComplete="off"
                   type="text"
                   name="github"
                   value={formData.github}
                   onChange={handleChange}
                   placeholder="GitHub handle"
-                  className="w-full bg-gray-50 dark:bg-[#1a1c23] border border-gray-200 dark:border-gray-800 rounded-xl px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-yellow-500 text-gray-900 dark:text-white"
+                  className="w-full bg-gray-50 dark:bg-[#1a1c23] border border-gray-200 dark:border-gray-800 rounded-xl px-4 py-3 text-sm focus:outline-hidden focus:ring-2 focus:ring-yellow-500 text-gray-900 dark:text-white"
                 />
               </div>
               <div>
-                <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">LeetCode</label>
+                <label htmlFor="register-leetcode" className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">LeetCode</label>
                 <input
+                  id="register-leetcode"
+                  autoComplete="off"
                   type="text"
                   name="leetcode"
                   value={formData.leetcode}
                   onChange={handleChange}
                   placeholder="LeetCode handle"
-                  className="w-full bg-gray-50 dark:bg-[#1a1c23] border border-gray-200 dark:border-gray-800 rounded-xl px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-yellow-500 text-gray-900 dark:text-white"
+                  className="w-full bg-gray-50 dark:bg-[#1a1c23] border border-gray-200 dark:border-gray-800 rounded-xl px-4 py-3 text-sm focus:outline-hidden focus:ring-2 focus:ring-yellow-500 text-gray-900 dark:text-white"
                 />
               </div>
               <div>
-                <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">Codeforces</label>
+                <label htmlFor="register-codeforces" className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">Codeforces</label>
                 <input
+                  id="register-codeforces"
+                  autoComplete="off"
                   type="text"
                   name="codeforces"
                   value={formData.codeforces}
                   onChange={handleChange}
                   placeholder="Codeforces handle"
-                  className="w-full bg-gray-50 dark:bg-[#1a1c23] border border-gray-200 dark:border-gray-800 rounded-xl px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-yellow-500 text-gray-900 dark:text-white"
+                  className="w-full bg-gray-50 dark:bg-[#1a1c23] border border-gray-200 dark:border-gray-800 rounded-xl px-4 py-3 text-sm focus:outline-hidden focus:ring-2 focus:ring-yellow-500 text-gray-900 dark:text-white"
                 />
               </div>
             </div>
