@@ -1,7 +1,7 @@
 import { defineConfig, loadEnv } from 'vite';
 import react from '@vitejs/plugin-react';
 
-function apiDestination(env, building) {
+export function apiDestination(env, building) {
   let value = (env.VITE_API_BASE_URL || '').trim();
   if (!value && env.VITE_API_URL?.trim()) {
     value = env.VITE_API_URL.trim().replace(/\/+$/, '');
@@ -15,8 +15,9 @@ function apiDestination(env, building) {
   if (value === '/api') return value;
   let url;
   try { url = new URL(value); } catch { throw new Error('API URL must be an absolute HTTP(S) URL including /api, or /api for a reverse proxy.'); }
-  if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password || url.search || url.hash || url.pathname === '/') {
-    throw new Error('API URL must use HTTP(S), include its API path, and contain no credentials, query or fragment.');
+  const allowedProtocols = building ? ['https:'] : ['http:', 'https:'];
+  if (!allowedProtocols.includes(url.protocol) || url.username || url.password || url.search || url.hash || !url.pathname.endsWith('/api')) {
+    throw new Error('API URL must end in /api, contain no credentials, query or fragment, and use HTTPS in production.');
   }
   return value;
 }

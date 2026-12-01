@@ -2,7 +2,7 @@ name: Application checks
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [main, improvement]
 permissions:
   contents: read
 jobs:
@@ -28,6 +28,8 @@ jobs:
       - run: npm --prefix backend test
       - run: npm --prefix frontend run lint
       - run: npm --prefix frontend test
+      - run: npm --prefix backend audit --audit-level=high
+      - run: npm --prefix frontend audit --audit-level=high
       - run: npx playwright install --with-deps chromium
         working-directory: frontend
       - run: npm --prefix frontend run test:e2e:production

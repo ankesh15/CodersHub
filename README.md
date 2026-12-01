@@ -89,7 +89,7 @@ CodersHub/
    ```
    Create a `.env` file in the `frontend` directory:
    ```env
-   VITE_API_BASE_URL=http://localhost:5000/api
+   VITE_API_BASE_URL=/api
    ```
 
 ---
@@ -115,9 +115,9 @@ CodersHub/
 To build the frontend for production, navigate to the `frontend` directory and run:
 ```bash
 cd frontend
-npm run build
+VITE_API_BASE_URL=/api npm run build
 ```
-This will compile the application into the `frontend/dist` directory, which is configured for Vercel deployment.
+This compiles the application into `frontend/dist` for local preview. On Vercel, set the public HTTPS backend URL ending in `/api`. [Deployment](DEPLOYMENT.md)
 
 ---
 
@@ -143,12 +143,9 @@ Production builds now require an explicit `VITE_API_BASE_URL`.
 
 ## Verification and current limitations
 
-See [AUDIT_REPORT.md](AUDIT_REPORT.md) for the source audit, implemented repairs,
-verification results, changed files, and remaining limitations. Existing database
-users and local `.env` files are preserved.
+The [prior audit](AUDIT_REPORT.md) and [production verification](PRODUCTION_VERIFICATION.md) document the earlier investigation. The commands below verify the current source.
 
-- `GET /api/health` reports database readiness; database-backed routes return 503
-  when MongoDB is unavailable. Platform APIs remain available in development.
+- `GET /api/live` reports process liveness and `GET /api/health` reports database readiness. Platform queries can run during a database outage on a running instance.
 - Sessions use the existing MongoDB connection when available. Production requires
   MongoDB and a `SESSION_SECRET` of at least 32 characters. Set a stable secret in
   development too, so sessions survive restarts.
@@ -165,10 +162,7 @@ users and local `.env` files are preserved.
 - Production cookies require HTTPS. If the frontend and API use different sites,
   browser third-party-cookie restrictions may require a same-site deployment or
   reverse proxy.
-- The existing leaderboard lists profiles by join date; it does not compute an
-  aggregate activity ranking. GitHub heatmaps show limited recent public events,
-  not complete yearly contribution counts. Private LeetCode calendars are reported
-  as unavailable without hiding public solve statistics.
+- The leaderboard lists profiles by join date. GitHub heatmaps show up to 300 public events from the past 30 days. LeetCode may return public solves without a calendar. CodeChef metrics are currently unavailable.
 
 ### Repeatable checks
 
@@ -181,7 +175,7 @@ npm --prefix backend run lint
 npm --prefix backend test
 npm --prefix frontend run lint
 npm --prefix frontend test
-npm --prefix frontend run build
+VITE_API_BASE_URL=/api npm --prefix frontend run build
 npm --prefix frontend run test:e2e
 npm --prefix frontend run test:e2e:production
 ```
@@ -201,10 +195,9 @@ cd backend
 node test/platform-smoke.cjs
 ```
 
-This command reports actual upstream results, including failures and partial data;
-it does not replace upstream services with fixtures. It exits nonzero when any
-provider fails, including the legacy CodeChef provider currently returning HTTP
-402. See the audit report for the actual results.
+This command queries the supported providers and checks that CodeChef returns its
+explicit unavailable response. A supported provider failure or an unexpected
+CodeChef response makes the command exit with a nonzero status.
 
 For an opt-in browser check of actual GitHub, LeetCode, and Codeforces statistics,
 charts, heatmaps, badges, and print output:

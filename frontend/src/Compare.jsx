@@ -1,5 +1,6 @@
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import axios from "axios";
+import { fetchPlatformStats, platformLabels } from "./lib/platformStats";
 import { comparisonRows } from "./lib/metrics";
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from "recharts";
 import { Code, GitBranch, Cpu, Loader2 } from "lucide-react";
@@ -12,60 +13,59 @@ const Compare = () => {
   const [data2, setData2] = useState(null);
   const [loading, setLoading] = useState(false);
   const [errors, setErrors] = useState([]);
+  const activeRequest = useRef(null);
+  useEffect(() => () => activeRequest.current?.abort(), []);
   const API_BASE = import.meta.env.VITE_API_BASE_URL;
 
   const handleCompare = async (e) => {
     e.preventDefault();
-    if (!user1.trim() || !user2.trim()) {
+    if (activeRequest.current) return;
+    const handles = [user1, user2].map(value => value.trim().toLowerCase());
+    if (handles.some(handle => !handle)) {
       toast.warning("Please enter both handles.");
       return;
     }
+    const controller = new AbortController();
+    activeRequest.current = controller;
+    const { signal } = controller;
     setLoading(true);
     setErrors([]);
     setData1(null);
     setData2(null);
 
     try {
-      const [res1, res2] = await Promise.all([
-        axios.post(`${API_BASE}/user`, { profile: user1.toLowerCase().trim() }),
-        axios.post(`${API_BASE}/user`, { profile: user2.toLowerCase().trim() }),
-      ]);
-      const u1 = res1.data;
-      const u2 = res2.data;
-
-      // Parallel platform fetching
-      const [lc1, cf1, gh1, lc2, cf2, gh2] = await Promise.allSettled([
-        u1.leetcode ? axios.post(`${API_BASE}/leetcode`, { username: u1.leetcode }) : Promise.resolve(null),
-        u1.codeforces ? axios.post(`${API_BASE}/codeforces`, { username: u1.codeforces }) : Promise.resolve(null),
-        u1.github ? axios.post(`${API_BASE}/github`, { username: u1.github }) : Promise.resolve(null),
-        u2.leetcode ? axios.post(`${API_BASE}/leetcode`, { username: u2.leetcode }) : Promise.resolve(null),
-        u2.codeforces ? axios.post(`${API_BASE}/codeforces`, { username: u2.codeforces }) : Promise.resolve(null),
-        u2.github ? axios.post(`${API_BASE}/github`, { username: u2.github }) : Promise.resolve(null),
-      ]);
-
-      setData1({
-        profile: u1,
-        leetcode: lc1.status === "fulfilled" && lc1.value ? lc1.value.data.profile : null,
-        codeforces: cf1.status === "fulfilled" && cf1.value ? cf1.value.data.profile : null,
-        github: gh1.status === "fulfilled" && gh1.value ? gh1.value.data.profile : null,
-      });
-
-      setData2({
-        profile: u2,
-        leetcode: lc2.status === "fulfilled" && lc2.value ? lc2.value.data.profile : null,
-        codeforces: cf2.status === "fulfilled" && cf2.value ? cf2.value.data.profile : null,
-        github: gh2.status === "fulfilled" && gh2.value ? gh2.value.data.profile : null,
-      });
-
-      const labels = [`${u1.profile} LeetCode`, `${u1.profile} Codeforces`, `${u1.profile} GitHub`, `${u2.profile} LeetCode`, `${u2.profile} Codeforces`, `${u2.profile} GitHub`];
-      const issues = [lc1, cf1, gh1, lc2, cf2, gh2].flatMap((result, index) => result.status === "rejected"
-        ? [`${labels[index]}: ${result.reason?.response?.data?.error || "Metrics unavailable."}`]
-        : (result.value?.data?.warnings || []).map(message => `${labels[index]}: ${message}`));
-      setErrors(issues);
-    } catch (err) {
-      toast.error(err.response?.data?.error || "Could not load profiles. Check your connection and try again.");
+      const profiles = new Map([...new Set(handles)].map(profile => [
+        profile, axios.post(`${API_BASE}/user`, { profile }, { signal }).then(({ data }) => data),
+      ]));
+      const [first, second] = await Promise.all(handles.map(handle => profiles.get(handle)));
+      const requests = new Map();
+      async function load(profile) {
+        const result = { profile, errors: [] };
+        const entries = await Promise.all(Object.keys(platformLabels).map(async platform => {
+          const username = profile[platform]?.trim().toLowerCase();
+          if (!username) return [platform, null, []];
+          const key = `${platform}:${username}`;
+          if (!requests.has(key)) requests.set(key, fetchPlatformStats(platform, username, { signal }));
+          const { data, errors: issues } = await requests.get(key);
+          return [platform, platform === 'github' ? data?.profile ?? null : data, issues];
+        }));
+        for (const [platform, data, issues] of entries) {
+          result[platform] = data;
+          result.errors.push(...issues.map(issue => `@${profile.profile} ${issue}`));
+        }
+        return result;
+      }
+      const [left, right] = await Promise.all([load(first), load(second)]);
+      if (signal.aborted) return;
+      setData1(left);
+      setData2(right);
+      setErrors([...new Set([...left.errors, ...right.errors])]);
+    } catch (error) {
+      if (!signal.aborted) toast.error(error.response?.data?.error || "Could not load profiles. Check your connection and try again.");
     } finally {
-      setLoading(false);
+      activeRequest.current = null;
+      if (!signal.aborted) setLoading(false);
+      controller.abort();
     }
   };
 
@@ -98,6 +98,7 @@ const Compare = () => {
             <input
               type="text"
               className="w-full bg-gray-50 dark:bg-[#1a1c23] border border-gray-200 dark:border-gray-800 rounded-xl px-4 py-3 text-sm focus:outline-hidden focus:ring-2 focus:ring-yellow-500 text-gray-900 dark:text-white"
+              aria-label="First developer handle"
               placeholder="Developer Handle 1 (e.g. john)"
               value={user1}
               onChange={(e) => setUser1(e.target.value)}
@@ -109,6 +110,7 @@ const Compare = () => {
             <input
               type="text"
               className="w-full bg-gray-50 dark:bg-[#1a1c23] border border-gray-200 dark:border-gray-800 rounded-xl px-4 py-3 text-sm focus:outline-hidden focus:ring-2 focus:ring-yellow-500 text-gray-900 dark:text-white"
+              aria-label="Second developer handle"
               placeholder="Developer Handle 2 (e.g. jane)"
               value={user2}
               onChange={(e) => setUser2(e.target.value)}

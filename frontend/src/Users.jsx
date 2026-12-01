@@ -62,7 +62,7 @@ const Users = () => {
                     <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
                         <SearchIcon className="h-4 w-4 text-gray-400" />
                     </div>
-                    <input
+                    <input aria-label="Filter developer profiles"
                         type="text"
                         className="block w-full pl-10 pr-3 py-2 border border-gray-200 dark:border-gray-800 rounded-lg bg-white dark:bg-[#0f1115] text-gray-900 dark:text-white placeholder-gray-400 focus:outline-hidden focus:ring-2 focus:ring-yellow-500 sm:text-sm transition-all"
                         placeholder="Search users..."
@@ -98,7 +98,7 @@ const Users = () => {
                             </thead>
                             <tbody className="divide-y divide-gray-200 dark:divide-gray-800">
                                 {filteredUsers.map((user, idx) => (
-                                    <tr key={user._id || idx} className="hover:bg-gray-50/50 dark:hover:bg-[#1a1c23]/50 transition-colors">
+                                    <tr key={user.profile} className="hover:bg-gray-50/50 dark:hover:bg-[#1a1c23]/50 transition-colors">
                                         <td className="px-6 py-4">
                                             <div className="flex items-center justify-center h-8 w-8 rounded-full font-bold text-sm bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300 mx-auto">
                                                 {idx + 1}

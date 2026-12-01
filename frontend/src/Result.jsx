@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import axios from "axios";
 import { useParams, Link } from "react-router-dom";
 import { toast } from "react-toastify";
@@ -6,16 +6,19 @@ import { Copy, CheckCircle2, Bookmark, Award, Printer, Code, Cpu, GitBranch } fr
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from "recharts";
 import usePrintMode from "./hooks/usePrintMode";
 import usePlatformStats from "./hooks/usePlatformStats";
-import { calendarValues, earnedBadgeIds, ratingChartData } from "./lib/metrics";
+import { calendarValues, earnedAchievements, ratingChartData } from "./lib/metrics";
 import HeatmapCard from "./components/HeatmapCard";
 
 function Result({ user, setUser }) {
   const { profile } = useParams();
   const printing = usePrintMode();
-  const currentYear = new Date().getFullYear();
+  const now = new Date();
+  const currentYear = now.getUTCFullYear();
+  const today = new Date(currentYear, now.getUTCMonth(), now.getUTCDate());
   const [selectedYear, setSelectedYear] = useState(currentYear.toString());
-  const [startDate, setStartDate] = useState(new Date(currentYear, 0, 0));
-  const [endDate, setEndDate] = useState(new Date());
+  const startDate = new Date(Number(selectedYear), 0, 0);
+  const endDate = Number(selectedYear) === currentYear ? today : new Date(Number(selectedYear), 11, 31);
+  const githubStart = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 31);
 
   const [username, setUsername] = useState("");
   const [leetcode, setLeetcode] = useState("");
@@ -24,42 +27,25 @@ function Result({ user, setUser }) {
 
   const [profileLoading, setProfileLoading] = useState(true);
   const [profileError, setProfileError] = useState("");
-  const { leetcode: lcStats, codeforces: cfStats, github: ghStats, loading: statsLoading, errors } = usePlatformStats({ leetcode, codeforces: codeForces, github }, Number(selectedYear));
-  const leetData = calendarValues(lcStats?.submissionCalendar);
-  const cfData = calendarValues(cfStats?.submissionCalendar);
-  const githubData = calendarValues(ghStats?.submissionCalendar);
-  const leetLoading = statsLoading;
-  const cfLoading = statsLoading;
-  const githubLoading = statsLoading;
-
+  const { leetcode: lcStats, codeforces: cfStats, github: ghStats, loading: statsLoading, pending, errors } = usePlatformStats({ leetcode, codeforces: codeForces, github }, Number(selectedYear));
+  const leetData = useMemo(() => calendarValues(lcStats?.submissionCalendar), [lcStats]);
+  const cfData = useMemo(() => calendarValues(cfStats?.submissionCalendar), [cfStats]);
+  const githubData = useMemo(() => calendarValues(ghStats?.submissionCalendar), [ghStats]);
   const [copied, setCopied] = useState(false);
-  const [isBookmarked, setIsBookmarked] = useState(false);
   const [bookmarking, setBookmarking] = useState(false);
-
+  const copyTimer = useRef(null);
+  const isBookmarked = Boolean(user?.bookmarks?.includes(profile.toLowerCase()));
   const API_BASE = import.meta.env.VITE_API_BASE_URL;
 
-  // Sync bookmark state
-  useEffect(() => {
-    setIsBookmarked(Boolean(user?.bookmarks?.includes(profile.toLowerCase())));
-  }, [user, profile]);
-
-  const handleYearChange = (e) => {
-    const year = e.target.value;
-    setSelectedYear(year);
-    setStartDate(new Date(Number(year), 0, 0));
-    if (year === currentYear.toString()) {
-      setEndDate(new Date());
-    } else {
-      setEndDate(new Date(Number(year), 11, 31));
-    }
-  };
+  useEffect(() => () => clearTimeout(copyTimer.current), []);
 
   const handleCopyLink = async () => {
     try {
       await navigator.clipboard.writeText(window.location.href);
       setCopied(true);
       toast.success("Profile link copied!");
-      setTimeout(() => setCopied(false), 2000);
+      clearTimeout(copyTimer.current);
+      copyTimer.current = setTimeout(() => setCopied(false), 2000);
     } catch { toast.error("Unable to copy the link. Copy the URL from your address bar."); }
   };
 
@@ -111,68 +97,14 @@ function Result({ user, setUser }) {
     return () => controller.abort();
   }, [profile]);
 
-  // Compute Achievements dynamically
-  const getAchievements = () => {
-    const achievements = [];
-    const lcSolved = lcStats?.totalSolved || 0;
-    const cfStatus = cfStats?.totalSolved || 0;
-    const ghCommits = githubData ? githubData.reduce((a, b) => a + b.count, 0) : 0;
-    const langCount = ghStats?.languageStats ? Object.keys(ghStats.languageStats).length : 0;
-
-    if (lcSolved >= 100 || cfStatus >= 100) {
-      achievements.push({
-        id: "century",
-        title: "Century Solver",
-        desc: "Solved at least 100 problems on a coding platform.",
-        color: "bg-purple-500/10 text-purple-600 dark:text-purple-400 border-purple-500/20"
-      });
-    }
-    if (ghCommits >= 15) {
-      achievements.push({
-        id: "git_star",
-        title: "Consistent Git",
-        desc: "Logged at least 15 recent public events on GitHub.",
-        color: "bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/20"
-      });
-    }
-    if (langCount >= 3) {
-      achievements.push({
-        id: "polyglot",
-        title: "Polyglot Coder",
-        desc: "Wrote code in 3 or more distinct languages on GitHub.",
-        color: "bg-green-500/10 text-green-600 dark:text-green-400 border-green-500/20"
-      });
-    }
-    if (cfStats?.rating) {
-      achievements.push({
-        id: "cf_competitor",
-        title: "Active CP Competitor",
-        desc: "Registered active rating on Codeforces.",
-        color: "bg-red-500/10 text-red-600 dark:text-red-400 border-red-500/20"
-      });
-    }
-
-    achievements.unshift({
-      id: "welcome",
-      title: "CodersHub Member",
-      desc: "Synced and initialized your global profile developer card.",
-      color: "bg-yellow-500/10 text-yellow-600 dark:text-yellow-400 border-yellow-500/20"
-    });
-
-    const earned = earnedBadgeIds(lcStats, cfStats, ghStats);
-    return achievements.filter(item => earned.includes(item.id));
-  };
-
-  const getRatingChartData = () => ratingChartData(lcStats, cfStats);
-
-  const achievementsList = getAchievements();
-  const ratingData = getRatingChartData();
+  const achievementsList = useMemo(() => earnedAchievements(lcStats, cfStats, ghStats), [lcStats, cfStats, ghStats]);
+  const ratingData = useMemo(() => ratingChartData(lcStats, cfStats), [lcStats, cfStats]);
 
   if (profileLoading) return <p role="status" className="py-12 text-center">Loading profile...</p>;
   if (profileError) return <div role="alert" className="py-12 text-center space-y-4"><p>{profileError}</p><Link to="/search" className="text-yellow-500">Back to search</Link></div>;
   return (
     <div className="print-report space-y-8 animate-in fade-in duration-500 pb-16 print:p-0 print:space-y-4">
-      
+
       {errors.length > 0 && <div role="alert" className="rounded-xl border border-yellow-500/30 p-4 text-sm text-yellow-700 dark:text-yellow-400">{errors.map((error, index) => <p key={index}>{error}</p>)}</div>}
       {/* Printable Report Styles */}
       <style>{`
@@ -236,11 +168,12 @@ function Result({ user, setUser }) {
             </button>
           </div>
         </div>
-        
+
         <div className="flex flex-wrap items-center gap-3 no-print">
           <select
+            aria-label="LeetCode and Codeforces activity year"
             value={selectedYear}
-            onChange={handleYearChange}
+            onChange={event => setSelectedYear(event.target.value)}
             className="w-32 bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-700 text-gray-900 dark:text-white text-sm rounded-xl focus:ring-yellow-500 focus:border-yellow-500 p-2.5 shadow-xs transition-colors cursor-pointer"
           >
             {[...Array(5)].map((_, i) => {
@@ -275,7 +208,7 @@ function Result({ user, setUser }) {
           <div>
             <span className="text-xs text-gray-400 font-medium">GitHub Repos</span>
             <h3 className="text-2xl font-black text-gray-900 dark:text-white mt-1">
-              {statsLoading ? "..." : ghStats?.profile?.public_repos ?? (github ? "Unavailable" : "Not linked")}
+              {pending.github ? "..." : ghStats?.profile?.public_repos ?? (github ? "Unavailable" : "Not linked")}
             </h3>
           </div>
         </div>
@@ -286,7 +219,7 @@ function Result({ user, setUser }) {
           <div>
             <span className="text-xs text-gray-400 font-medium">LeetCode Solved</span>
             <h3 className="text-2xl font-black text-gray-900 dark:text-white mt-1">
-              {statsLoading ? "..." : lcStats?.totalSolved ?? (leetcode ? "Unavailable" : "Not linked")}
+              {pending.leetcode ? "..." : lcStats?.totalSolved ?? (leetcode ? "Unavailable" : "Not linked")}
             </h3>
           </div>
         </div>
@@ -297,7 +230,7 @@ function Result({ user, setUser }) {
           <div>
             <span className="text-xs text-gray-400 font-medium">Codeforces Rating</span>
             <h3 className="text-2xl font-black text-gray-900 dark:text-white mt-1">
-              {statsLoading ? "..." : cfStats ? cfStats.rating ?? "Unrated" : codeForces ? "Unavailable" : "Not linked"}
+              {pending.codeforces ? "..." : cfStats ? cfStats.rating ?? "Unrated" : codeForces ? "Unavailable" : "Not linked"}
             </h3>
           </div>
         </div>
@@ -305,7 +238,7 @@ function Result({ user, setUser }) {
 
       {/* Charts & Milestones Grid */}
       <div className="grid grid-cols-1 xl:grid-cols-3 gap-6 print-full">
-        
+
         {/* Rating Line Chart */}
         <div className="bg-white dark:bg-gray-800 border border-gray-100 dark:border-gray-700 p-6 rounded-xl xl:col-span-2 space-y-4">
           <h3 className="font-bold text-gray-900 dark:text-white text-lg">Rating Progress History</h3>
@@ -350,33 +283,34 @@ function Result({ user, setUser }) {
 
       {/* Heatmaps Block */}
       <div className="space-y-8 print-full">
-        <HeatmapCard 
+        <HeatmapCard
           title="GitHub"
+          compact
           activityLabel="Public events"
-          note={ghStats?.activityLabel || "Only recent public GitHub events are available; historical years may be empty."}
-          platformUrl={github ? `https://github.com/${github}` : null}
-          loading={githubLoading} 
-          data={githubData} 
-          startDate={startDate} 
-          endDate={endDate} 
+          note={ghStats?.activityLabel || "GitHub provides up to 300 public events from the past 30 days."}
+          platformUrl={github ? `https://github.com/${encodeURIComponent(github)}` : null}
+          loading={pending.github}
+          data={githubData}
+          startDate={githubStart}
+          endDate={today}
         />
-        
-        <HeatmapCard 
-          title="LeetCode" 
-          platformUrl={leetcode ? `https://leetcode.com/${leetcode}` : null}
-          loading={leetLoading} 
-          data={leetData} 
-          startDate={startDate} 
-          endDate={endDate} 
+
+        <HeatmapCard
+          title="LeetCode"
+          platformUrl={leetcode ? `https://leetcode.com/${encodeURIComponent(leetcode)}` : null}
+          loading={pending.leetcode}
+          data={leetData}
+          startDate={startDate}
+          endDate={endDate}
         />
-        
-        <HeatmapCard 
-          title="Codeforces" 
-          platformUrl={codeForces ? `https://codeforces.com/profile/${codeForces}` : null}
-          loading={cfLoading} 
-          data={cfData} 
-          startDate={startDate} 
-          endDate={endDate} 
+
+        <HeatmapCard
+          title="Codeforces"
+          platformUrl={codeForces ? `https://codeforces.com/profile/${encodeURIComponent(codeForces)}` : null}
+          loading={pending.codeforces}
+          data={cfData}
+          startDate={startDate}
+          endDate={endDate}
         />
       </div>
 

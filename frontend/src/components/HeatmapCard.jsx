@@ -3,7 +3,14 @@ import { ExternalLink } from "lucide-react";
 import CalendarHeatmap from "react-calendar-heatmap";
 import { toast } from "react-toastify";
 
-const HeatmapCard = ({ title, platformUrl, loading, data, startDate, endDate, activityLabel = "Submissions", note }) => {
+const HeatmapCard = ({ title, platformUrl, loading, data, startDate, endDate, activityLabel = "Submissions", note, compact = false }) => {
+  const lastDay = new Date(endDate.getFullYear(), endDate.getMonth(), endDate.getDate(), 23, 59, 59);
+  const visibleData = data?.map(value => ({
+    ...value,
+    day: value.date,
+    // The grid indexes local days; noon avoids shifting cells across DST boundaries.
+    date: new Date(`${value.date}T12:00:00`),
+  })).filter(value => value.count > 0 && value.date > startDate && value.date <= lastDay);
   const handleShowDate = (event, value) => {
     try {
       if (value && value.date) {
@@ -11,7 +18,7 @@ const HeatmapCard = ({ title, platformUrl, loading, data, startDate, endDate, ac
           "January", "February", "March", "April", "May", "June",
           "July", "August", "September", "October", "November", "December",
         ];
-        const d = new Date(`${value.date}T00:00:00`);
+        const d = value.date;
         let name = month[d.getMonth()];
         let day = d.getDate();
         toast(`${value.count} ${activityLabel} on ${day} ${name}`, {
@@ -60,8 +67,7 @@ const HeatmapCard = ({ title, platformUrl, loading, data, startDate, endDate, ac
         {loading ? (
           <div className="w-full h-32 flex items-center justify-center">
             <div className="animate-pulse flex space-x-2 w-full max-w-lg">
-              {note && <p className="mb-4 text-xs text-gray-500">{note}</p>}
-      <div className="flex-1 space-y-4 py-1">
+              <div className="flex-1 space-y-4 py-1">
                 <div className="h-4 bg-gray-200 dark:bg-gray-700 rounded-sm w-3/4"></div>
                 <div className="space-y-2">
                   <div className="h-4 bg-gray-200 dark:bg-gray-700 rounded-sm"></div>
@@ -70,13 +76,13 @@ const HeatmapCard = ({ title, platformUrl, loading, data, startDate, endDate, ac
               </div>
             </div>
           </div>
-        ) : data && data.length > 0 ? (
-          <div className="min-w-[600px]">
+        ) : visibleData?.length > 0 ? (
+          <div className={compact ? 'max-w-48' : 'min-w-[600px]'}>
             <CalendarHeatmap
               startDate={startDate}
               endDate={endDate}
-              values={data}
-              titleForValue={value => value ? `${value.date}: ${value.count} ${activityLabel}` : "No activity"}
+              values={visibleData}
+              titleForValue={value => value ? `${value.day}: ${value.count} ${activityLabel}` : "No data"}
               onMouseOver={(event, value) => handleShowDate(event, value)}
               onMouseLeave={handleLeaveDate}
               classForValue={(value) => {

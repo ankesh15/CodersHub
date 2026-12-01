@@ -1,6 +1,6 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import usePlatformStats from "./hooks/usePlatformStats";
-import { earnedBadgeIds, ratingChartData } from "./lib/metrics";
+import { earnedAchievements, ratingChartData } from "./lib/metrics";
 import { Link } from "react-router-dom";
 import axios from "axios";
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, PieChart, Pie, Cell } from "recharts";
@@ -16,7 +16,7 @@ function App({ user, setUser }) {
     codeforces: "",
   });
 
-  const { leetcode: lcData, codeforces: cfData, github: ghData, loading, errors, refresh: fetchPlatformStats } = usePlatformStats(user);
+  const { leetcode: lcData, codeforces: cfData, github: ghData, loading, pending, errors, refresh: fetchPlatformStats } = usePlatformStats(user);
   const [saving, setSaving] = useState(false);
   const API_BASE = import.meta.env.VITE_API_BASE_URL;
   useEffect(() => {
@@ -42,79 +42,14 @@ function App({ user, setUser }) {
     }
   };
 
-  // Compute Achievements dynamically
-  const getAchievements = () => {
-    const achievements = [];
-    
-    // 1. Century Club (Solved 100+ on LeetCode or CF)
-    const lcSolved = lcData?.totalSolved || 0;
-    const cfStatus = cfData?.totalSolved || 0;
-    
-    if (lcSolved >= 100 || cfStatus >= 100) {
-      achievements.push({
-        id: "century",
-        title: "Century Solver",
-        desc: "Solved at least 100 problems on a coding platform.",
-        color: "bg-purple-500/10 text-purple-600 dark:text-purple-400 border-purple-500/20"
-      });
-    }
-
-    // 2. Recent GitHub activity (15+ public events)
-    const ghCommits = ghData?.submissionCalendar ? Object.values(ghData.submissionCalendar).reduce((a, b) => a + b, 0) : 0;
-    if (ghCommits >= 15) {
-      achievements.push({
-        id: "git_star",
-        title: "Consistent Git",
-        desc: "Logged at least 15 recent public events on GitHub.",
-        color: "bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/20"
-      });
-    }
-
-    // 3. Polyglot Developer (3+ distinct repository languages)
-    const langCount = ghData?.languageStats ? Object.keys(ghData.languageStats).length : 0;
-    if (langCount >= 3) {
-      achievements.push({
-        id: "polyglot",
-        title: "Polyglot Coder",
-        desc: "Wrote code in 3 or more distinct languages on GitHub.",
-        color: "bg-green-500/10 text-green-600 dark:text-green-400 border-green-500/20"
-      });
-    }
-
-    // 4. Competitor (Any Codeforces rating)
-    if (cfData?.rating) {
-      achievements.push({
-        id: "cf_competitor",
-        title: "Active CP Competitor",
-        desc: "Registered active rating on Codeforces.",
-        color: "bg-red-500/10 text-red-600 dark:text-red-400 border-red-500/20"
-      });
-    }
-
-    // Default achievement for joining
-    achievements.unshift({
-      id: "welcome",
-      title: "CodersHub Member",
-      desc: "Synced and initialized your global profile developer card.",
-      color: "bg-yellow-500/10 text-yellow-600 dark:text-yellow-400 border-yellow-500/20"
-    });
-
-    const earned = earnedBadgeIds(lcData, cfData, ghData);
-    return achievements.filter(item => earned.includes(item.id));
-  };
-
-  // Format Recharts data for Rating Trends Chart
-  const getRatingChartData = () => ratingChartData(lcData, cfData);
-
-  // Format Pie Chart Data for solves
-  const getSolvePieData = () => {
-    if (!lcData) return [];
-    return [
-      { name: "Easy", value: lcData.easySolved || 0, color: "#10b981" },
-      { name: "Medium", value: lcData.mediumSolved || 0, color: "#eab308" },
-      { name: "Hard", value: lcData.hardSolved || 0, color: "#f43f5e" }
-    ];
-  };
+  const ratingData = useMemo(() => ratingChartData(lcData, cfData), [lcData, cfData]);
+  const achievementsList = useMemo(() => earnedAchievements(lcData, cfData, ghData), [lcData, cfData, ghData]);
+  const solveData = [
+    { name: "Easy", value: lcData?.easySolved, color: "#10b981" },
+    { name: "Medium", value: lcData?.mediumSolved, color: "#eab308" },
+    { name: "Hard", value: lcData?.hardSolved, color: "#f43f5e" }
+  ];
+  const hasSolveBreakdown = solveData.every(item => Number.isFinite(item.value)) && solveData.some(item => item.value > 0);
 
   if (!user) {
     return (
@@ -145,10 +80,6 @@ function App({ user, setUser }) {
       </div>
     );
   }
-
-  const ratingData = getRatingChartData();
-  const solveData = getSolvePieData();
-  const achievementsList = getAchievements();
 
   return (
     <div className="space-y-8 pb-16 animate-in fade-in duration-500">
@@ -192,8 +123,10 @@ function App({ user, setUser }) {
           <h3 className="font-bold text-gray-950 dark:text-white text-lg mb-4">Edit Platform Handles</h3>
           <form onSubmit={handleSaveHandles} className="grid grid-cols-1 md:grid-cols-4 gap-4 items-end">
             <div className="space-y-1">
-              <label className="text-xs font-semibold text-gray-400 uppercase tracking-wider">GitHub Username</label>
+              <label htmlFor="edit-github" className="text-xs font-semibold text-gray-400 uppercase tracking-wider">GitHub Username</label>
               <input
+                id="edit-github"
+                autoComplete="off"
                 type="text"
                 className="w-full bg-gray-50 dark:bg-[#1a1c23] border border-gray-200 dark:border-gray-800 rounded-xl px-4 py-2.5 text-sm text-gray-900 dark:text-white"
                 value={editForm.github}
@@ -201,8 +134,10 @@ function App({ user, setUser }) {
               />
             </div>
             <div className="space-y-1">
-              <label className="text-xs font-semibold text-gray-400 uppercase tracking-wider">LeetCode Username</label>
+              <label htmlFor="edit-leetcode" className="text-xs font-semibold text-gray-400 uppercase tracking-wider">LeetCode Username</label>
               <input
+                id="edit-leetcode"
+                autoComplete="off"
                 type="text"
                 className="w-full bg-gray-50 dark:bg-[#1a1c23] border border-gray-200 dark:border-gray-800 rounded-xl px-4 py-2.5 text-sm text-gray-900 dark:text-white"
                 value={editForm.leetcode}
@@ -210,8 +145,10 @@ function App({ user, setUser }) {
               />
             </div>
             <div className="space-y-1">
-              <label className="text-xs font-semibold text-gray-400 uppercase tracking-wider">Codeforces Username</label>
+              <label htmlFor="edit-codeforces" className="text-xs font-semibold text-gray-400 uppercase tracking-wider">Codeforces Username</label>
               <input
+                id="edit-codeforces"
+                autoComplete="off"
                 type="text"
                 className="w-full bg-gray-50 dark:bg-[#1a1c23] border border-gray-200 dark:border-gray-800 rounded-xl px-4 py-2.5 text-sm text-gray-900 dark:text-white"
                 value={editForm.codeforces}
@@ -238,7 +175,7 @@ function App({ user, setUser }) {
           <div>
             <span className="text-xs text-gray-400 font-medium">GitHub Repositories</span>
             <h3 className="text-2xl font-black text-gray-900 dark:text-white mt-1">
-              {loading ? "..." : ghData?.profile?.public_repos ?? (user.github ? "Unavailable" : "Not linked")}
+              {pending.github ? "..." : ghData?.profile?.public_repos ?? (user.github ? "Unavailable" : "Not linked")}
             </h3>
           </div>
         </div>
@@ -249,7 +186,7 @@ function App({ user, setUser }) {
           <div>
             <span className="text-xs text-gray-400 font-medium">LeetCode Solved</span>
             <h3 className="text-2xl font-black text-gray-900 dark:text-white mt-1">
-              {loading ? "..." : lcData?.totalSolved ?? (user.leetcode ? "Unavailable" : "Not linked")}
+              {pending.leetcode ? "..." : lcData?.totalSolved ?? (user.leetcode ? "Unavailable" : "Not linked")}
             </h3>
           </div>
         </div>
@@ -260,11 +197,13 @@ function App({ user, setUser }) {
           <div>
             <span className="text-xs text-gray-400 font-medium">Codeforces Rating</span>
             <h3 className="text-2xl font-black text-gray-900 dark:text-white mt-1">
-              {loading ? "..." : cfData ? cfData.rating ?? "Unrated" : user.codeforces ? "Unavailable" : "Not linked"}
+              {pending.codeforces ? "..." : cfData ? cfData.rating ?? "Unrated" : user.codeforces ? "Unavailable" : "Not linked"}
             </h3>
           </div>
         </div>
       </div>
+
+      <p className="text-sm text-gray-500 dark:text-gray-400">CodeChef statistics are currently unavailable.</p>
 
       {/* Charts Block */}
       <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
@@ -296,7 +235,7 @@ function App({ user, setUser }) {
         {/* Solves Breakdown Pie Chart */}
         <div className="bg-white dark:bg-[#0f1115] border border-gray-200 dark:border-gray-800 p-6 rounded-2xl flex flex-col justify-between">
           <h3 className="font-bold text-gray-950 dark:text-white text-lg">LeetCode Difficulty Split</h3>
-          {solveData.some(item => item.value > 0) ? (
+          {hasSolveBreakdown ? (
             <>
               <div className="h-[220px] w-full mt-4">
                 <ResponsiveContainer width="100%" height="100%">

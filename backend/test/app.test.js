@@ -1,8 +1,10 @@
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
+const bcrypt = require('bcryptjs');
 const mongoose = require('mongoose');
 const { MongoMemoryServer } = require('mongodb-memory-server');
 const MongoStore = require('connect-mongo');
+const { MemoryStore } = require('express-session');
 const { spawn } = require('child_process');
 const path = require('path');
 const { createApp } = require('../app');
@@ -47,6 +49,7 @@ test('HTTP validation, auth and real database workflows', async t => {
   let cookie;
   await t.test('registration validates, hashes passwords, normalizes handles and persists a private session', async () => {
     assert.equal((await request('/auth/register', { ...account, password: 'short' })).status, 400);
+    assert.equal((await request('/auth/register', { ...account, password: 'abcdefghijk' })).status, 400);
     assert.equal((await request('/auth/register', { ...account, password: 'a'.repeat(73) })).status, 400);
     const response = await request('/auth/register', { ...account, email: ' ALICE@EXAMPLE.TEST ', profile: ' Alice ' });
     assert.equal(response.status, 201);
@@ -54,7 +57,8 @@ test('HTTP validation, auth and real database workflows', async t => {
     assert.equal(response.data.user.password, undefined);
     assert.match(response.headers.get('set-cookie'), /HttpOnly/);
     cookie = response.cookie;
-    const saved = await User.findOne({ profile: 'alice' });
+    const saved = await User.findOne({ profile: 'alice' }).select('+password');
+    assert.match(saved.password, /^\$2/);
     assert.notEqual(saved.password, account.password);
     assert.equal((await request('/auth/me', undefined, cookie)).data.user.email, account.email);
     assert.equal((await request('/auth/register', account)).status, 409);
@@ -62,7 +66,7 @@ test('HTTP validation, auth and real database workflows', async t => {
   });
   await t.test('public directory and profile omit private fields', async () => {
     for (const result of [(await request('/user', { profile: 'ALICE' })).data, (await request('/users')).data[0]]) {
-      for (const field of ['password', 'email', 'bookmarks', 'githubId']) assert.equal(result[field], undefined);
+      for (const field of ['_id', 'password', 'email', 'bookmarks', 'githubId']) assert.equal(result[field], undefined);
       assert.equal(result.profile, 'alice');
     }
   });
@@ -73,6 +77,8 @@ test('HTTP validation, auth and real database workflows', async t => {
     assert.notEqual(response.cookie, cookie);
     assert.equal((await request('/auth/me', undefined, cookie)).status, 401);
     cookie = response.cookie;
+    await User.create({ name: 'Legacy Developer', profile: 'legacy', email: 'legacy@example.test', password: await bcrypt.hash('legacy', 10) });
+    assert.equal((await request('/auth/login', { loginId: 'legacy', password: 'legacy' })).status, 200);
   });
   await t.test('authorization and profile update allow clearing handles without changing ownership', async () => {
     assert.equal((await request('/user/update', { name: 'intruder' })).status, 401);
@@ -82,6 +88,7 @@ test('HTTP validation, auth and real database workflows', async t => {
     assert.equal(response.data.user.github, '');
     assert.equal(response.data.user.profile, 'alice');
     assert.equal(response.data.user.email, account.email);
+    assert.equal(response.headers.get('cache-control'), 'no-store');
   });
   await t.test('bookmarks normalize, validate existence and toggle atomically', async () => {
     await request('/auth/register', { ...account, profile: 'bob', email: 'bob@example.test' });
@@ -98,6 +105,9 @@ test('HTTP validation, auth and real database workflows', async t => {
     await assert.rejects(resolveGithubUser({ id: '456', username: 'another' }, account.email), { status: 409 });
     assert.equal((await request('/auth/login', { loginId: oauth.profile, password: 'wrong' })).status, 401);
     assert.equal((await request('/auth/github')).status, 503);
+    const concurrent = await Promise.all(Array.from({ length: 4 }, () => resolveGithubUser({ id: '999', username: 'same-account' })));
+    assert.equal(new Set(concurrent.map(user => String(user._id))).size, 1);
+    assert.equal(await User.countDocuments({ githubId: '999' }), 1);
   });
   await t.test('session survives an app restart through MongoDB and logout destroys it', async () => {
     await new Promise(resolve => server.close(resolve));
@@ -125,7 +135,7 @@ test('HTTP validation, auth and real database workflows', async t => {
         let output = '';
         const timer = setTimeout(() => reject(new Error('Backend startup timed out')), 10000);
         child.on('error', reject);
-        child.stdout.on('data', chunk => { output += chunk; const match = output.match(/Server is running on port (\d+)/); if (match) { clearTimeout(timer); resolve(match[1]); } });
+        child.stdout.on('data', chunk => { output += chunk; const match = output.match(/"event":"listening","port":(\d+)/); if (match) { clearTimeout(timer); resolve(match[1]); } });
         child.once('exit', code => { clearTimeout(timer); reject(new Error(`Backend exited during startup: ${code}`)); });
       });
       const response = await fetch(`http://127.0.0.1:${port}/api/health`);
@@ -163,7 +173,9 @@ test('HTTP validation, auth and real database workflows', async t => {
     try {
       process.env.NODE_ENV = 'production';
       process.env.FRONTEND_URL = 'https://frontend.example';
-      productionServer = createApp({ store }).listen(0, '127.0.0.1');
+      const productionStore = MongoStore.create({ client: mongoose.connection.getClient(), dbName: mongoose.connection.name });
+      await productionStore.collectionP;
+      productionServer = createApp({ store: productionStore }).listen(0, '127.0.0.1');
       await new Promise(resolve => productionServer.once('listening', resolve));
       const url = `http://127.0.0.1:${productionServer.address().port}/api`;
       const response = await fetch(url + '/auth/login', { method: 'POST', headers: {
@@ -201,6 +213,80 @@ test('HTTP validation, auth and real database workflows', async t => {
       process.env.SESSION_SECRET = secret;
       if (frontend === undefined) delete process.env.FRONTEND_URL; else process.env.FRONTEND_URL = frontend;
     }
+  });
+
+  await t.test('session storage failures affect private routes while public routes stay available', async () => {
+    const brokenStore = new MemoryStore();
+    brokenStore.set = (_id, _session, callback) => callback(new Error('test-only private storage detail'));
+    const isolated = createApp({ store: brokenStore }).listen(0, '127.0.0.1');
+    await new Promise(resolve => isolated.once('listening', resolve));
+    const url = `http://127.0.0.1:${isolated.address().port}/api`;
+    try {
+      const login = await fetch(`${url}/auth/login`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ loginId: 'alice', password: account.password }),
+      });
+      assert.equal(login.status, 503);
+      assert.equal(login.headers.get('set-cookie'), null);
+      assert.doesNotMatch(await login.text(), /private storage detail/);
+      assert.equal((await fetch(`${url}/live`, { headers: { Cookie: cookie } })).status, 200);
+      assert.equal((await fetch(`${url}/users`, { headers: { Cookie: cookie } })).status, 200);
+      const response = await fetch(`${url}/auth/logout`, { method: 'POST', headers: { Cookie: cookie }, body: 'untrusted' });
+      assert.equal(response.status, 415);
+    } finally { await new Promise(resolve => isolated.close(resolve)); }
+  });
+
+  await t.test('an authenticated cookie expires at seven days even if its MongoDB record still exists', async () => {
+    const login = await request('/auth/login', { loginId: 'alice', password: account.password });
+    assert.equal(login.status, 200);
+    assert.ok(login.cookie);
+    const sid = decodeURIComponent(login.cookie.split('=')[1]).slice(2).split('.')[0];
+    const sessions = mongoose.connection.collection('sessions');
+    const record = await sessions.findOne({ _id: sid });
+    const stored = JSON.parse(record.session);
+    stored.authenticatedAt -= 8 * 24 * 60 * 60 * 1000;
+    await sessions.updateOne({ _id: sid }, { $set: { session: JSON.stringify(stored) } });
+    const response = await request('/auth/me', undefined, login.cookie);
+    assert.equal(response.status, 401);
+    assert.match(response.headers.get('set-cookie'), /Expires=Thu, 01 Jan 1970/);
+    assert.equal(await sessions.findOne({ _id: sid }), null);
+  });
+
+  await t.test('the GitHub OAuth callback requires the initiating session state', async t => {
+    const keys = ['GITHUB_CLIENT_ID', 'GITHUB_CLIENT_SECRET'];
+    const saved = Object.fromEntries(keys.map(key => [key, process.env[key]]));
+    process.env.GITHUB_CLIENT_ID = 'oauth-state-test';
+    process.env.GITHUB_CLIENT_SECRET = 'local-test-placeholder';
+    const exchange = t.mock.method(require('oauth').OAuth2.prototype, 'getOAuthAccessToken', (...args) => args.at(-1)(new Error('Unexpected token exchange')));
+    const oauthServer = createApp({ store }).listen(0, '127.0.0.1');
+    await new Promise(resolve => oauthServer.once('listening', resolve));
+    const url = `http://127.0.0.1:${oauthServer.address().port}/api/auth/github`;
+    try {
+      const start = await fetch(url, { redirect: 'manual' });
+      assert.equal(start.status, 302);
+      const redirect = new URL(start.headers.get('location'));
+      assert.equal(redirect.hostname, 'github.com');
+      assert.ok(redirect.searchParams.get('state'));
+      const stateCookie = start.headers.get('set-cookie').split(';')[0];
+      const callback = await fetch(`${url}/callback?code=fixture`, { redirect: 'manual', headers: { Cookie: stateCookie } });
+      assert.match(callback.headers.get('location'), /\/login\?oauth=failed$/);
+      assert.equal(exchange.mock.callCount(), 0);
+      await Promise.all([start.text(), callback.text()]);
+    } finally {
+      await new Promise(resolve => oauthServer.close(resolve));
+      for (const [key, value] of Object.entries(saved)) {
+        if (value === undefined) delete process.env[key]; else process.env[key] = value;
+      }
+    }
+  });
+
+  await t.test('failed password requests are throttled independently of public profiles', async () => {
+    for (let attempt = 0; attempt < 15; attempt++) {
+      assert.equal((await request('/auth/login', { loginId: 'does-not-exist', password: 'incorrect' })).status, 401);
+    }
+    const limited = await request('/auth/login', { loginId: 'alice', password: account.password });
+    assert.equal(limited.status, 429);
+    assert.ok(Number(limited.headers.get('retry-after')) > 0);
+    assert.equal((await request('/users')).status, 200);
   });
 
 });

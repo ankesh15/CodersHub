@@ -19,3 +19,11 @@ test('OAuth requires a complete credential pair and an explicit production HTTPS
   assert.throws(() => runtimeConfig({ ...oauth, BACKEND_URL: 'http://backend.example' }), /BACKEND_URL/);
   assert.equal(runtimeConfig({ ...oauth, BACKEND_URL: 'https://backend.example/' }).backendUrl, 'https://backend.example');
 });
+
+test('production cookie and proxy settings validate independently of the configured origins', () => {
+  assert.equal(runtimeConfig(production).cookieSameSite, 'none');
+  assert.equal(runtimeConfig({ ...production, SESSION_COOKIE_SAME_SITE: 'lax', TRUST_PROXY_HOPS: '0' }).trustProxyHops, 0);
+  assert.throws(() => runtimeConfig({ TRUST_PROXY_HOPS: 'true' }), /TRUST_PROXY_HOPS/);
+  assert.throws(() => runtimeConfig({ SESSION_COOKIE_SAME_SITE: 'none' }), /SESSION_COOKIE_SAME_SITE/);
+  assert.throws(() => runtimeConfig({ PORT: '65536' }), /PORT/);
+});

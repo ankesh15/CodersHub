@@ -52,7 +52,7 @@ const Login = ({ setUser }) => {
         {searchParams.get("oauth") === "failed" && <p role="alert" className="text-sm text-red-500">GitHub sign-in failed. If your email already has an account, sign in with your password.</p>}
         <form onSubmit={handleSubmit} className="space-y-4">
           <div className="space-y-1">
-            <label className="text-xs font-semibold text-gray-700 dark:text-gray-300 uppercase tracking-wider">
+            <label htmlFor="login-id" className="text-xs font-semibold text-gray-700 dark:text-gray-300 uppercase tracking-wider">
               Email or Handle
             </label>
             <div className="relative flex items-center">
@@ -60,6 +60,8 @@ const Login = ({ setUser }) => {
                 <Mail size={16} />
               </span>
               <input
+                id="login-id"
+                autoComplete="username"
                 type="text"
                 placeholder="you@example.com or username"
                 className="w-full bg-gray-50 dark:bg-[#1a1c23] border border-gray-200 dark:border-gray-800 rounded-xl pl-10 pr-4 py-3 text-sm focus:outline-hidden focus:ring-2 focus:ring-yellow-500 text-gray-900 dark:text-white transition-all"
@@ -71,7 +73,7 @@ const Login = ({ setUser }) => {
           </div>
 
           <div className="space-y-1">
-            <label className="text-xs font-semibold text-gray-700 dark:text-gray-300 uppercase tracking-wider">
+            <label htmlFor="login-password" className="text-xs font-semibold text-gray-700 dark:text-gray-300 uppercase tracking-wider">
               Password
             </label>
             <div className="relative flex items-center">
@@ -79,6 +81,8 @@ const Login = ({ setUser }) => {
                 <Lock size={16} />
               </span>
               <input
+                id="login-password"
+                autoComplete="current-password"
                 type={showPassword ? "text" : "password"}
                 placeholder="••••••••"
                 className="w-full bg-gray-50 dark:bg-[#1a1c23] border border-gray-200 dark:border-gray-800 rounded-xl pl-10 pr-12 py-3 text-sm focus:outline-hidden focus:ring-2 focus:ring-yellow-500 text-gray-900 dark:text-white transition-all"

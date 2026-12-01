@@ -1,5 +1,5 @@
 import axios from "axios";
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { toast } from "react-toastify";
 import { Search as SearchIcon, Loader2 } from "lucide-react";
@@ -8,10 +8,13 @@ const Search = () => {
   const navigate = useNavigate();
   const [userSearch, setUserSearch] = useState("");
   const [isSearching, setIsSearching] = useState(false);
+  const activeRequest = useRef(null);
+  useEffect(() => () => activeRequest.current?.abort(), []);
   const API_BASE = import.meta.env.VITE_API_BASE_URL;
 
   const getUser = async (e) => {
     e?.preventDefault();
+    if (activeRequest.current) return;
     if (!userSearch.trim()) {
       toast.warning("Please enter a profile username");
       return;
@@ -21,19 +24,22 @@ const Search = () => {
       profile: userSearch.toLowerCase().trim(),
     };
 
+    const controller = new AbortController();
+    activeRequest.current = controller;
     try {
       setIsSearching(true);
-      const data = await axios.post(`${API_BASE}/user`, payload);
+      const data = await axios.post(`${API_BASE}/user`, payload, { signal: controller.signal });
       
       if (data.data && data.data.profile) {
-        navigate(`/result/${data.data.profile}`);
+        navigate(`/result/${encodeURIComponent(data.data.profile)}`);
       } else {
         toast.error("User Not Found");
       }
     } catch (err) {
-      toast.error(err.response?.data?.error || "Could not search profiles. Check your connection and try again.");
+      if (!controller.signal.aborted) toast.error(err.response?.data?.error || "Could not search profiles. Check your connection and try again.");
     } finally {
-      setIsSearching(false);
+      activeRequest.current = null;
+      if (!controller.signal.aborted) setIsSearching(false);
     }
   };
 
@@ -54,6 +60,7 @@ const Search = () => {
             <SearchIcon className="h-5 w-5 text-gray-400" />
           </div>
           <input
+            aria-label="Profile handle"
             type="text"
             className="block w-full pl-12 pr-32 py-4 bg-gray-50 dark:bg-[#1a1c23] border border-gray-200 dark:border-gray-800 rounded-xl text-gray-900 dark:text-white placeholder-gray-400 focus:outline-hidden focus:ring-2 focus:ring-yellow-500 transition-all text-lg"
             placeholder="Search by username..."
